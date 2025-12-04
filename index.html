@@ -34,90 +34,100 @@
             <div class="page active" id="dashboardPage">
                 <!-- Statistics Cards -->
                 <div class="stats-container">
-                    <div class="stat-card stat-inbound">
-                        <div class="stat-label">今日入庫</div>
-                        <div class="stat-sub">今日入庫總金額</div>
-                        <div class="stat-value" id="todayInbound">$ 0.0</div>
+                    <div class="stat-card stat-products">
+                        <div class="stat-label">商品總數</div>
+                        <div class="stat-sub">庫存商品總項數</div>
+                        <div class="stat-value" id="totalProducts">0</div>
                     </div>
-                    <div class="stat-card stat-outbound">
-                        <div class="stat-label">今日出庫</div>
-                        <div class="stat-sub">今日出庫總金額</div>
-                        <div class="stat-value" id="todayOutbound">$ 0.0</div>
+                    <div class="stat-card stat-low-stock">
+                        <div class="stat-label">低庫存商品</div>
+                        <div class="stat-sub">庫存 < 10 的商品</div>
+                                <div class="stat-value" id="lowStockCount">0</div>
+                        </div>
+                        <div class="stat-card stat-inbound">
+                            <div class="stat-label">今日入庫</div>
+                            <div class="stat-sub">今日入庫總金額</div>
+                            <div class="stat-value" id="todayInbound">$ 0.0</div>
+                        </div>
+                        <div class="stat-card stat-outbound">
+                            <div class="stat-label">今日出庫</div>
+                            <div class="stat-sub">今日出庫總金額</div>
+                            <div class="stat-value" id="todayOutbound">$ 0.0</div>
+                        </div>
+                    </div>
+
+                    <!-- Function Menu -->
+                    <div class="function-menu">
+                        <button class="function-card" data-page="customers">
+                            <div class="function-icon">👤</div>
+                            <div class="function-name">客戶管理</div>
+                            <div class="function-desc">管理客戶資料</div>
+                        </button>
+                        <button class="function-card" data-page="products">
+                            <div class="function-icon">📦</div>
+                            <div class="function-name">商品庫存管理</div>
+                            <div class="function-desc">管理商品資料</div>
+                        </button>
+                        <button class="function-card" data-page="outbound">
+                            <div class="function-icon">📤</div>
+                            <div class="function-name">商品出庫</div>
+                            <div class="function-desc">商品販出庫</div>
+                        </button>
+                        <button class="function-card" data-page="inbound">
+                            <div class="function-icon">📥</div>
+                            <div class="function-name">商品入庫</div>
+                            <div class="function-desc">商品販入庫</div>
+                        </button>
+                        <button class="function-card" data-page="reports">
+                            <div class="function-icon">📈</div>
+                            <div class="function-name">報表</div>
+                            <div class="function-desc">歷史進銷存資訊</div>
+                        </button>
+                        <button class="function-card" data-page="settings">
+                            <div class="function-icon">⚙️</div>
+                            <div class="function-name">設定</div>
+                            <div class="function-desc">系統設定</div>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Function Menu -->
-                <div class="function-menu">
-                    <button class="function-card" data-page="customers">
-                        <div class="function-icon">👤</div>
-                        <div class="function-name">客戶管理</div>
-                        <div class="function-desc">管理客戶資料</div>
-                    </button>
-                    <button class="function-card" data-page="products">
-                        <div class="function-icon">📦</div>
-                        <div class="function-name">商品庫存管理</div>
-                        <div class="function-desc">管理商品資料</div>
-                    </button>
-                    <button class="function-card" data-page="outbound">
-                        <div class="function-icon">📤</div>
-                        <div class="function-name">商品出庫</div>
-                        <div class="function-desc">商品販出庫</div>
-                    </button>
-                    <button class="function-card" data-page="inbound">
-                        <div class="function-icon">📥</div>
-                        <div class="function-name">商品入庫</div>
-                        <div class="function-desc">商品販入庫</div>
-                    </button>
-                    <button class="function-card" data-page="reports">
-                        <div class="function-icon">📈</div>
-                        <div class="function-name">報表</div>
-                        <div class="function-desc">歷史進銷存資訊</div>
-                    </button>
-                    <button class="function-card" data-page="settings">
-                        <div class="function-icon">⚙️</div>
-                        <div class="function-name">設定</div>
-                        <div class="function-desc">系統設定</div>
-                    </button>
+                <!-- Customers Page -->
+                <div class="page" id="customersPage">
+                    <div class="page-header">
+                        <button class="btn btn-primary" id="addCustomerBtn">➕ 新增客戶</button>
+                    </div>
+                    <div class="data-table" id="customersTable"></div>
                 </div>
-            </div>
 
-            <!-- Customers Page -->
-            <div class="page" id="customersPage">
-                <div class="page-header">
-                    <button class="btn btn-primary" id="addCustomerBtn">➕ 新增客戶</button>
+                <!-- Products Page -->
+                <div class="page" id="productsPage">
+                    <div class="page-header">
+                        <button class="btn btn-primary" id="addProductBtn">➕ 新增商品</button>
+                    </div>
+                    <div class="data-table" id="productsTable"></div>
                 </div>
-                <div class="data-table" id="customersTable"></div>
-            </div>
 
-            <!-- Products Page -->
-            <div class="page" id="productsPage">
-                <div class="page-header">
-                    <button class="btn btn-primary" id="addProductBtn">➕ 新增商品</button>
+                <!-- Inbound Page -->
+                <div class="page" id="inboundPage">
+                    <div class="form-container" id="inboundForm"></div>
+                    <div class="data-table" id="inboundHistory"></div>
                 </div>
-                <div class="data-table" id="productsTable"></div>
-            </div>
 
-            <!-- Inbound Page -->
-            <div class="page" id="inboundPage">
-                <div class="form-container" id="inboundForm"></div>
-                <div class="data-table" id="inboundHistory"></div>
-            </div>
+                <!-- Outbound Page -->
+                <div class="page" id="outboundPage">
+                    <div class="form-container" id="outboundForm"></div>
+                    <div class="data-table" id="outboundHistory"></div>
+                </div>
 
-            <!-- Outbound Page -->
-            <div class="page" id="outboundPage">
-                <div class="form-container" id="outboundForm"></div>
-                <div class="data-table" id="outboundHistory"></div>
-            </div>
+                <!-- Reports Page -->
+                <div class="page" id="reportsPage">
+                    <div class="reports-container" id="reportsContent"></div>
+                </div>
 
-            <!-- Reports Page -->
-            <div class="page" id="reportsPage">
-                <div class="reports-container" id="reportsContent"></div>
-            </div>
-
-            <!-- Settings Page -->
-            <div class="page" id="settingsPage">
-                <div class="settings-container" id="settingsContent"></div>
-            </div>
+                <!-- Settings Page -->
+                <div class="page" id="settingsPage">
+                    <div class="settings-container" id="settingsContent"></div>
+                </div>
         </main>
     </div>
 

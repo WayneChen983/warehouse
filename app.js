@@ -210,28 +210,34 @@ class Router {
 // ===== Dashboard =====
 class Dashboard {
     static render() {
+        // Calculate stats
         const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+        const inbound = DataStore.get(STORAGE_KEYS.INBOUND);
+        const outbound = DataStore.get(STORAGE_KEYS.OUTBOUND);
         const lowStock = products.filter(p => p.stock < 10);
 
-        document.querySelector('.dashboard-stats').innerHTML = `
-            <div class="stat-card">
-                <div class="stat-label">商品總數</div>
-                <div class="stat-value">${products.length}</div>
-            </div>
-            <div class="stat-card ${lowStock.length > 0 ? 'warning' : ''}">
-                <div class="stat-label">低庫存商品</div>
-                <div class="stat-value">${lowStock.length}</div>
-            </div>
-        `;
+        const today = new Date().toDateString();
 
-        document.querySelector('.dashboard-actions').innerHTML = `
-            <button class="btn btn-primary" onclick="Router.navigate('products')">📦 商品管理</button>
-            <button class="btn btn-primary" onclick="Router.navigate('customers')">👥 客戶管理</button>
-            <button class="btn btn-primary" onclick="Router.navigate('inbound')">📥 商品入庫</button>
-            <button class="btn btn-primary" onclick="Router.navigate('outbound')">📤 商品出庫</button>
-            <button class="btn btn-secondary" onclick="Router.navigate('reports')">📊 報表查詢</button>
-            <button class="btn btn-secondary" onclick="Router.navigate('settings')">⚙️ 系統設定</button>
-        `;
+        const todayInboundTotal = inbound
+            .filter(r => new Date(r.date).toDateString() === today)
+            .reduce((sum, r) => sum + r.totalAmount, 0);
+
+        const todayOutboundTotal = outbound
+            .filter(r => new Date(r.date).toDateString() === today)
+            .reduce((sum, r) => sum + r.totalAmount, 0);
+
+        // Update UI
+        const totalProductsEl = document.getElementById('totalProducts');
+        if (totalProductsEl) totalProductsEl.textContent = products.length;
+
+        const lowStockEl = document.getElementById('lowStockCount');
+        if (lowStockEl) lowStockEl.textContent = lowStock.length;
+
+        const inboundEl = document.getElementById('todayInbound');
+        if (inboundEl) inboundEl.textContent = `$ ${todayInboundTotal.toFixed(2)}`;
+
+        const outboundEl = document.getElementById('todayOutbound');
+        if (outboundEl) outboundEl.textContent = `$ ${todayOutboundTotal.toFixed(2)}`;
     }
 
     static updateStats() {
@@ -245,36 +251,58 @@ class Dashboard {
 class ProductsModule {
     static render() {
         const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+        const container = document.querySelector('#productsPage .data-table');
 
-        document.querySelector('#productsPage .data-table').innerHTML = `
+        container.innerHTML = `
             <h3>📦 商品列表</h3>
-            ${products.length === 0 ? '<div class="empty-state"><p>尚未新增任何商品</p></div>' : `
-                <table class="table">
-                    <thead>
+            <div style="margin-bottom: 15px; display: flex; gap: 10px;">
+                <input type="text" id="productSearch" class="form-input" placeholder="🔍 搜尋商品名稱或條碼..." style="flex: 1;">
+            </div>
+            <div id="productsTableContainer">
+                ${this.renderTable(products)}
+            </div>
+        `;
+
+        // Attach search listener
+        document.getElementById('productSearch').addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            const filtered = products.filter(p =>
+                p.name.toLowerCase().includes(term) ||
+                (p.code && p.code.toLowerCase().includes(term))
+            );
+            document.getElementById('productsTableContainer').innerHTML = this.renderTable(filtered);
+        });
+    }
+
+    static renderTable(products) {
+        if (products.length === 0) return '<div class="empty-state"><p>沒有找到商品</p></div>';
+
+        return `
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>商品編號</th>
+                        <th>商品名稱</th>
+                        <th>單價</th>
+                        <th>庫存</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${products.map(p => `
                         <tr>
-                            <th>商品編號</th>
-                            <th>商品名稱</th>
-                            <th>單價</th>
-                            <th>庫存</th>
-                            <th>操作</th>
+                            <td data-label="商品編號">${Utils.escapeHtml(p.code || '-')}</td>
+                            <td data-label="商品名稱">${Utils.escapeHtml(p.name || '未命名')}</td>
+                            <td data-label="單價">$ ${(p.price || 0).toFixed(2)}</td>
+                            <td data-label="庫存" class="${(p.stock || 0) < 10 ? 'low-stock' : ''}">${p.stock || 0}</td>
+                            <td data-label="操作">
+                                <button class="btn btn-sm btn-secondary" onclick="ProductsModule.edit('${p.id}')">編輯</button>
+                                <button class="btn btn-sm btn-danger" onclick="ProductsModule.delete('${p.id}')">刪除</button>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        ${products.map(p => `
-                            <tr>
-                                <td data-label="商品編號">${Utils.escapeHtml(p.code)}</td>
-                                <td data-label="商品名稱">${Utils.escapeHtml(p.name)}</td>
-                                <td data-label="單價">$ ${p.price.toFixed(2)}</td>
-                                <td data-label="庫存" class="${p.stock < 10 ? 'low-stock' : ''}">${p.stock}</td>
-                                <td data-label="操作">
-                                    <button class="btn btn-sm btn-secondary" onclick="ProductsModule.edit('${p.id}')">編輯</button>
-                                    <button class="btn btn-sm btn-danger" onclick="ProductsModule.delete('${p.id}')">刪除</button>
-                                </td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-            `}
+                    `).join('')}
+                </tbody>
+            </table>
         `;
     }
 
@@ -383,9 +411,9 @@ class CustomersModule {
                     <tbody>
                         ${customers.map(c => `
                             <tr>
-                                <td data-label="客戶名稱">${Utils.escapeHtml(c.name)}</td>
-                                <td data-label="電話">${Utils.escapeHtml(c.phone || '')}</td>
-                                <td data-label="地址">${Utils.escapeHtml(c.address || '')}</td>
+                                <td data-label="客戶名稱">${Utils.escapeHtml(c.name || '未命名')}</td>
+                                <td data-label="電話">${Utils.escapeHtml(c.phone || '-')}</td>
+                                <td data-label="地址">${Utils.escapeHtml(c.address || '-')}</td>
                                 <td data-label="操作">
                                     <button class="btn btn-sm btn-secondary" onclick="CustomersModule.edit('${c.id}')">編輯</button>
                                     <button class="btn btn-sm btn-danger" onclick="CustomersModule.delete('${c.id}')">刪除</button>
@@ -531,10 +559,10 @@ class InboundModule {
                         ${[...records].reverse().map(r => `
                             <tr>
                                 <td data-label="日期">${new Date(r.date).toLocaleString('zh-TW')}</td>
-                                <td data-label="商品">${Utils.escapeHtml(r.productName)}</td>
-                                <td data-label="數量">${r.quantity}</td>
-                                <td data-label="單價">$ ${r.price.toFixed(2)}</td>
-                                <td data-label="總金額">$ ${r.totalAmount.toFixed(2)}</td>
+                                <td data-label="商品">${Utils.escapeHtml(r.productName || '未知商品')}</td>
+                                <td data-label="數量">${r.quantity || 0}</td>
+                                <td data-label="單價">$ ${(r.price || 0).toFixed(2)}</td>
+                                <td data-label="總金額">$ ${(r.totalAmount || 0).toFixed(2)}</td>
                             </tr>
                         `).join('')}
                     </tbody>
@@ -542,42 +570,51 @@ class InboundModule {
             `}
         `;
 
-        document.getElementById('addInboundForm').addEventListener('submit', (e) => {
-            e.preventDefault();
-            const formData = new FormData(e.target);
-            const productId = formData.get('productId');
-            const quantity = parseInt(formData.get('quantity'));
-            const price = parseFloat(formData.get('price'));
+        this.attachEventListeners();
+    }
 
-            const product = products.find(p => p.id === productId);
-            if (!product) return;
+    static attachEventListeners() {
+        const form = document.getElementById('addInboundForm');
+        if (form) {
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+                const product = products.find(p => p.id === formData.get('productId'));
 
-            // Update stock
-            DataStore.update(STORAGE_KEYS.PRODUCTS, productId, {
-                stock: product.stock + quantity
+                if (product) {
+                    const quantity = parseInt(formData.get('quantity'));
+                    const price = parseFloat(formData.get('price'));
+
+                    // Update stock
+                    DataStore.update(STORAGE_KEYS.PRODUCTS, product.id, {
+                        stock: product.stock + quantity,
+                        price: price // Optional: update last purchase price
+                    });
+
+                    // Add record
+                    DataStore.add(STORAGE_KEYS.INBOUND, {
+                        id: Date.now().toString(),
+                        productId: product.id,
+                        productName: product.name,
+                        quantity,
+                        price,
+                        totalAmount: quantity * price,
+                        supplier: formData.get('supplier'),
+                        remarks: formData.get('remarks'),
+                        date: new Date().toISOString()
+                    });
+
+                    Utils.showNotification('入庫成功！');
+                    this.render();
+                    Dashboard.updateStats();
+                }
             });
-
-            // Add inbound record
-            DataStore.add(STORAGE_KEYS.INBOUND, {
-                id: Date.now().toString(),
-                productId,
-                productName: product.name,
-                quantity,
-                price,
-                totalAmount: quantity * price,
-                supplier: formData.get('supplier') || '',
-                date: new Date().toISOString(),
-                remarks: formData.get('remarks') || ''
-            });
-
-            Utils.showNotification('入庫成功！');
-            this.render();
-            Dashboard.updateStats();
-        });
+        }
     }
 }
 
-// ===== Outbound Module with Shopping Cart =====
+// ===== Outbound Module =====
 class OutboundModule {
     static cart = [];
     static selectedCustomer = null;
@@ -587,284 +624,355 @@ class OutboundModule {
         const customers = DataStore.get(STORAGE_KEYS.CUSTOMERS);
         const records = DataStore.get(STORAGE_KEYS.OUTBOUND);
 
+        // Render Form Area (Shopping Cart UI)
         document.getElementById('outboundForm').innerHTML = `
-            <h3>📤 建立出貨單</h3>
+            <h3>📤 商品出庫 / 銷售</h3>
+            
+            <!-- Customer Selection -->
             <div class="form-group">
                 <label class="form-label">選擇客戶 *</label>
-                <select class="form-select" id="customerSelect" required>
-                    <option value="">請選擇客戶...</option>
+                <select class="form-select" id="customerSelect">
+                    <option value="">請選擇客戶</option>
                     ${customers.map(c => `<option value="${c.id}">${Utils.escapeHtml(c.name)}</option>`).join('')}
                 </select>
+                <div id="selectedCustomerInfo"></div>
             </div>
 
-            <div id="addProductSection" style="display: none; margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
-                <h4 style="margin-top: 0;">添加商品</h4>
-                <div class="form-group">
-                    <label class="form-label">選擇商品</label>
-                    <select class="form-select" id="productSelect">
-                        <option value="">請選擇商品...</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">出貨數量</label>
-                    <input type="number" class="form-input" id="itemQuantity" min="1" value="1">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">出貨單價</label>
-                    <input type="number" class="form-input" id="itemPrice" step="0.01" min="0">
-                </div>
-                <button type="button" class="btn btn-secondary" onclick="OutboundModule.addToCart()">➕ 加入購物車</button>
+            <!-- Add to Cart Section -->
+            <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                <h4>加入購物車</h4>
+                <form id="addToCartForm">
+                    <div class="form-group">
+                        <label class="form-label">選擇商品</label>
+                        <select class="form-select" id="productSelect" required>
+                            <option value="">請選擇商品</option>
+                            ${products.map(p => `<option value="${p.id}" data-price="${p.price}" data-name="${Utils.escapeHtml(p.name)}">${Utils.escapeHtml(p.name)} (庫存: ${p.stock})</option>`).join('')}
+                        </select>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <div class="form-group" style="flex: 1;">
+                            <label class="form-label">數量</label>
+                            <input type="number" class="form-input" id="cartQuantity" value="1" min="1" required>
+                        </div>
+                        <div class="form-group" style="flex: 1;">
+                            <label class="form-label">單價</label>
+                            <input type="number" class="form-input" id="cartPrice" step="0.01" min="0" required>
+                        </div>
+                        <div class="form-group" style="flex: 1;">
+                            <label class="form-label">小計</label>
+                            <input type="number" class="form-input" id="cartSubtotal" readonly>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-secondary" style="width: 100%;">加入購物車</button>
+                </form>
             </div>
 
-            <div id="cartSection" style="display: none; margin-top: 20px;">
-                <h4>🛒 購物車</h4>
-                <div id="cartItems"></div>
-                <div style="text-align: right; font-size: 1.2em; font-weight: bold; margin-top: 10px;">
-                    總計: <span id="cartTotal">$ 0.00</span>
-                </div>
+            <!-- Cart Items -->
+            <div id="cartItems"></div>
+            
+            <!-- Cart Summary -->
+            <div style="margin-top: 20px; text-align: right; font-size: 1.2em;">
+                <strong>總計 (<span id="cartCount">0</span> 件): $ <span id="cartTotal">0.00</span></strong>
             </div>
 
-            <div class="form-group" id="remarksSection" style="display: none; margin-top: 20px;">
-                <label class="form-label">備註</label>
-                <textarea class="form-textarea" id="outboundRemarks"></textarea>
+            <!-- Actions -->
+            <div style="margin-top: 20px; display: flex; gap: 10px;">
+                <button class="btn btn-danger" id="clearCartBtn" disabled>清空購物車</button>
+                <button class="btn btn-primary" id="checkoutBtn" style="flex: 1;" disabled>確認出貨 / 結帳</button>
             </div>
-
-            <button type="button" class="btn btn-primary" id="submitOutbound" style="display: none; margin-top: 20px; width: 100%;" onclick="OutboundModule.submitOrder()">確認出貨</button>
         `;
 
+        // Render History
         document.getElementById('outboundHistory').innerHTML = `
-            <h3>📋 出貨歷史</h3>
-            ${records.length === 0 ? '<div class="empty-state"><p>尚無出貨記錄</p></div>' : `
+            <h3>📋 出庫歷史</h3>
+            ${records.length === 0 ? '<div class="empty-state"><p>尚無出庫記錄</p></div>' : `
                 <table class="table">
                     <thead>
                         <tr>
+                            <th>單號</th>
                             <th>日期</th>
                             <th>客戶</th>
-                            <th>商品</th>
-                            <th>數量</th>
                             <th>總金額</th>
+                            <th>操作</th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${(() => {
-                    const orderMap = {};
-                    records.forEach(r => {
-                        const orderId = r.orderId || r.id;
-                        if (!orderMap[orderId]) {
-                            orderMap[orderId] = {
-                                orderId: orderId,
-                                date: r.date,
-                                customerName: r.customerName,
-                                items: [],
-                                totalAmount: 0
-                            };
-                        }
-                        orderMap[orderId].items.push({
-                            productName: r.productName,
-                            quantity: r.quantity
-                        });
-                        orderMap[orderId].totalAmount += r.totalAmount;
-                    });
-
-                    const orders = Object.values(orderMap).reverse();
-                    return orders.map(order => `
-                                <tr>
-                                    <td data-label="日期">${new Date(order.date).toLocaleString('zh-TW')}</td>
-                                    <td data-label="客戶">${Utils.escapeHtml(order.customerName)}</td>
-                                    <td data-label="商品">
-                                        ${order.items.map(item => Utils.escapeHtml(item.productName)).join('<br>')}
-                                    </td>
-                                    <td data-label="數量">
-                                        ${order.items.map(item => item.quantity).join('<br>')}
-                                    </td>
-                                    <td data-label="總金額">$ ${order.totalAmount.toFixed(2)}</td>
-                                </tr>
-                            `).join('');
-                })()}
+                        ${[...records].reverse().map(r => `
+                            <tr>
+                                <td data-label="單號">${r.orderNumber || (r.id ? r.id.slice(-8) : '-')}</td>
+                                <td data-label="日期">${new Date(r.date).toLocaleString('zh-TW')}</td>
+                                <td data-label="客戶">${Utils.escapeHtml(r.customerName || '未知客戶')}</td>
+                                <td data-label="總金額">$ ${(r.totalAmount || 0).toFixed(2)}</td>
+                                <td data-label="操作">
+                                    <button class="btn btn-sm btn-secondary" onclick="OutboundModule.printDocuments('${r.id}')">🖨️ 列印</button>
+                                </td>
+                            </tr>
+                        `).join('')}
                     </tbody>
                 </table>
             `}
         `;
 
-        // Event listeners
-        document.getElementById('customerSelect').addEventListener('change', (e) => {
-            this.selectedCustomer = e.target.value;
-            if (this.selectedCustomer) {
-                document.getElementById('addProductSection').style.display = 'block';
-                document.getElementById('remarksSection').style.display = 'block';
-            } else {
-                document.getElementById('addProductSection').style.display = 'none';
-                document.getElementById('cartSection').style.display = 'none';
-                document.getElementById('remarksSection').style.display = 'none';
-                document.getElementById('submitOutbound').style.display = 'none';
-                this.cart = [];
-            }
-        });
+        this.renderCart();
+        this.attachEventListeners();
+    }
 
-        document.getElementById('productSelect').addEventListener('change', (e) => {
-            const option = e.target.selectedOptions[0];
-            if (option && option.dataset.price) {
-                document.getElementById('itemPrice').value = option.dataset.price;
-            }
-        });
+    static attachEventListeners() {
+        // 客戶選擇
+        const customerSelect = document.getElementById('customerSelect');
+        if (customerSelect) {
+            customerSelect.addEventListener('change', (e) => {
+                const customerId = e.target.value;
+                if (customerId) {
+                    const customers = DataStore.get(STORAGE_KEYS.CUSTOMERS);
+                    this.selectedCustomer = customers.find(c => c.id === customerId);
+                    this.updateCustomerInfo();
+                } else {
+                    this.selectedCustomer = null;
+                    document.getElementById('selectedCustomerInfo').innerHTML = '';
+                }
+                this.updateCheckoutButton();
+            });
+        }
 
-        this.updateProductList();
+        // 商品選擇
+        const productSelect = document.getElementById('productSelect');
+        if (productSelect) {
+            productSelect.addEventListener('change', (e) => {
+                const option = e.target.selectedOptions[0];
+                if (option && option.dataset.price) {
+                    document.getElementById('cartPrice').value = option.dataset.price;
+                    document.getElementById('cartQuantity').value = 1;
+                    this.updateCartSubtotal();
+                }
+            });
+        }
+
+        // 數量和價格變化
+        const qtyInput = document.getElementById('cartQuantity');
+        const priceInput = document.getElementById('cartPrice');
+        if (qtyInput) qtyInput.addEventListener('input', () => this.updateCartSubtotal());
+        if (priceInput) priceInput.addEventListener('input', () => this.updateCartSubtotal());
+
+        // 添加到購物車
+        const addToCartForm = document.getElementById('addToCartForm');
+        if (addToCartForm) {
+            addToCartForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                this.addToCart();
+            });
+        }
+
+        // 結帳
+        const checkoutBtn = document.getElementById('checkoutBtn');
+        if (checkoutBtn) {
+            checkoutBtn.addEventListener('click', () => this.checkout());
+        }
+
+        // 清空購物車
+        const clearCartBtn = document.getElementById('clearCartBtn');
+        if (clearCartBtn) {
+            clearCartBtn.addEventListener('click', () => {
+                if (confirm('確定要清空購物車嗎？')) {
+                    this.cart = [];
+                    this.renderCart();
+                }
+            });
+        }
+    }
+
+    static updateCustomerInfo() {
+        if (this.selectedCustomer) {
+            document.getElementById('selectedCustomerInfo').innerHTML = `
+                <div style="margin-top: 10px; padding: 10px; background: #e8f5e9; border-radius: 4px; border-left: 3px solid #28a745;">
+                    <strong>✓ 已選擇：</strong> ${Utils.escapeHtml(this.selectedCustomer.name)} <br>
+                    <small>電話：${Utils.escapeHtml(this.selectedCustomer.phone || '無')} | 地址：${Utils.escapeHtml(this.selectedCustomer.address || '未設定')}</small>
+                </div>
+            `;
+        }
+    }
+
+    static updateCartSubtotal() {
+        const quantity = parseFloat(document.getElementById('cartQuantity').value) || 0;
+        const price = parseFloat(document.getElementById('cartPrice').value) || 0;
+        document.getElementById('cartSubtotal').value = (quantity * price).toFixed(2);
     }
 
     static addToCart() {
         const productSelect = document.getElementById('productSelect');
-        const selectedOption = productSelect.selectedOptions[0];
+        const option = productSelect.selectedOptions[0];
+        const productId = productSelect.value;
+        const quantity = parseInt(document.getElementById('cartQuantity').value);
+        const price = parseFloat(document.getElementById('cartPrice').value);
+        const subtotal = parseFloat(document.getElementById('cartSubtotal').value);
 
-        if (!selectedOption || !selectedOption.value) {
-            Utils.showNotification('請選擇商品', 'error');
+        const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+        const product = products.find(p => p.id === productId);
+
+        if (!product) return;
+
+        // 檢查庫存
+        const currentCartQty = this.cart.find(item => item.productId === productId)?.quantity || 0;
+        if (product.stock < quantity + currentCartQty) {
+            alert(`庫存不足！目前庫存：${product.stock}，購物車已有：${currentCartQty}`);
             return;
         }
 
-        const productId = selectedOption.value;
-        const quantity = parseInt(document.getElementById('itemQuantity').value);
-        const price = parseFloat(document.getElementById('itemPrice').value);
-
-        if (!quantity || quantity <= 0 || !price || price < 0) {
-            Utils.showNotification('請輸入有效的數量和價格', 'error');
-            return;
+        // 檢查是否已在購物車
+        const existingIndex = this.cart.findIndex(item => item.productId === productId && item.price === price);
+        if (existingIndex !== -1) {
+            this.cart[existingIndex].quantity += quantity;
+            this.cart[existingIndex].subtotal = this.cart[existingIndex].quantity * price;
+        } else {
+            this.cart.push({
+                productId,
+                productName: option.dataset.name,
+                quantity,
+                price,
+                subtotal,
+                stock: product.stock
+            });
         }
 
-        const stock = parseInt(selectedOption.dataset.stock);
-        const cartQuantity = this.cart
-            .filter(item => item.productId === productId)
-            .reduce((sum, item) => sum + item.quantity, 0);
-        const availableStock = stock - cartQuantity;
-
-        if (quantity > availableStock) {
-            Utils.showNotification(`庫存不足！可用庫存: ${availableStock}`, 'error');
-            return;
-        }
-
-        const item = {
-            productId: productId,
-            productName: selectedOption.dataset.name,
-            quantity: quantity,
-            price: price,
-            totalAmount: quantity * price
-        };
-
-        this.cart.push(item);
-        this.updateCart();
-        this.updateProductList();
-
-        productSelect.value = '';
-        document.getElementById('itemQuantity').value = '1';
-        document.getElementById('itemPrice').value = '';
+        // 重置表單
+        document.getElementById('addToCartForm').reset();
+        this.renderCart();
     }
 
-    static updateCart() {
+    static renderCart() {
+        const cartItemsEl = document.getElementById('cartItems');
+        const cartCountEl = document.getElementById('cartCount');
+        const cartTotalEl = document.getElementById('cartTotal');
+        const checkoutBtn = document.getElementById('checkoutBtn');
+        const clearCartBtn = document.getElementById('clearCartBtn');
+
+        if (!cartItemsEl) return;
+
         if (this.cart.length === 0) {
-            document.getElementById('cartSection').style.display = 'none';
-            document.getElementById('submitOutbound').style.display = 'none';
-            return;
+            cartItemsEl.innerHTML = '<div class="empty-state"><p>購物車是空的</p></div>';
+            if (cartCountEl) cartCountEl.textContent = '0';
+            if (cartTotalEl) cartTotalEl.textContent = '0.00';
+            if (checkoutBtn) checkoutBtn.disabled = true;
+            if (clearCartBtn) clearCartBtn.disabled = true;
+        } else {
+            const total = this.cart.reduce((sum, item) => sum + item.subtotal, 0);
+
+            cartItemsEl.innerHTML = `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>商品名稱</th>
+                            <th>數量</th>
+                            <th>單價</th>
+                            <th>小計</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${this.cart.map((item, index) => `
+                            <tr>
+                                <td>${Utils.escapeHtml(item.productName)}</td>
+                                <td>${item.quantity}</td>
+                                <td>$ ${item.price.toFixed(2)}</td>
+                                <td>$ ${item.subtotal.toFixed(2)}</td>
+                                <td>
+                                    <button class="btn btn-sm btn-danger" onclick="OutboundModule.removeFromCart(${index})">🗑️</button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+
+            if (cartCountEl) cartCountEl.textContent = this.cart.length;
+            if (cartTotalEl) cartTotalEl.textContent = total.toFixed(2);
+            if (clearCartBtn) clearCartBtn.disabled = false;
+            this.updateCheckoutButton();
         }
+    }
 
-        document.getElementById('cartSection').style.display = 'block';
-        document.getElementById('submitOutbound').style.display = 'block';
-
-        const cartItemsHtml = this.cart.map((item, index) => `
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #eee;">
-                <div>
-                    <strong>${Utils.escapeHtml(item.productName)}</strong><br>
-                    <small>數量: ${item.quantity} × $ ${item.price.toFixed(2)} = $ ${item.totalAmount.toFixed(2)}</small>
-                </div>
-                <button type="button" class="btn btn-danger" onclick="OutboundModule.removeFromCart(${index})" style="padding: 5px 10px;">刪除</button>
-            </div>
-        `).join('');
-
-        document.getElementById('cartItems').innerHTML = cartItemsHtml;
-
-        const total = this.cart.reduce((sum, item) => sum + item.totalAmount, 0);
-        document.getElementById('cartTotal').textContent = `$ ${total.toFixed(2)}`;
+    static updateCheckoutButton() {
+        const btn = document.getElementById('checkoutBtn');
+        if (btn) {
+            btn.disabled = !(this.selectedCustomer && this.cart.length > 0);
+        }
     }
 
     static removeFromCart(index) {
         this.cart.splice(index, 1);
-        this.updateCart();
-        this.updateProductList();
-        Utils.showNotification('商品已移除');
+        this.renderCart();
     }
 
-    static updateProductList() {
+    static checkout() {
+        if (!this.selectedCustomer || this.cart.length === 0) return;
+
         const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
-        const productSelect = document.getElementById('productSelect');
+        const orderNumber = 'SO' + Date.now();
+        const totalAmount = this.cart.reduce((sum, item) => sum + item.subtotal, 0);
 
-        if (!productSelect) return;
-
-        const cartQuantities = {};
+        // 更新庫存
         this.cart.forEach(item => {
-            cartQuantities[item.productId] = (cartQuantities[item.productId] || 0) + item.quantity;
+            const product = products.find(p => p.id === item.productId);
+            if (product) {
+                DataStore.update(STORAGE_KEYS.PRODUCTS, item.productId, {
+                    stock: product.stock - item.quantity
+                });
+            }
         });
 
-        productSelect.innerHTML = `
-            <option value="">請選擇商品...</option>
-            ${products.map(p => {
-            const inCart = cartQuantities[p.id] || 0;
-            const available = p.stock - inCart;
-            const stockDisplay = available > 0 ? `庫存: ${available}` : '無庫存';
-            const disabled = available <= 0 ? 'disabled' : '';
-            return `<option value="${p.id}" data-name="${Utils.escapeHtml(p.name)}" data-price="${p.price}" data-stock="${p.stock}" ${disabled}>${Utils.escapeHtml(p.name)} (${stockDisplay})</option>`;
-        }).join('')}
-        `;
-    }
+        // 新增出庫記錄
+        const outboundRecord = {
+            id: Date.now().toString(),
+            orderNumber,
+            customerId: this.selectedCustomer.id,
+            customerName: this.selectedCustomer.name,
+            customerPhone: this.selectedCustomer.phone,
+            customerAddress: this.selectedCustomer.address || '',
+            items: [...this.cart],
+            totalAmount,
+            date: new Date().toISOString()
+        };
 
-    static submitOrder() {
-        if (!this.selectedCustomer) {
-            Utils.showNotification('請選擇客戶', 'error');
-            return;
-        }
+        DataStore.add(STORAGE_KEYS.OUTBOUND, outboundRecord);
 
-        if (this.cart.length === 0) {
-            Utils.showNotification('請至少添加一個商品', 'error');
-            return;
-        }
-
-        const customers = DataStore.get(STORAGE_KEYS.CUSTOMERS);
-        const customer = customers.find(c => c.id === this.selectedCustomer);
-        const remarks = document.getElementById('outboundRemarks').value;
-        const orderId = Date.now().toString();
-
-        for (const item of this.cart) {
-            const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
-            const product = products.find(p => p.id === item.productId);
-
-            if (!product) continue;
-
-            if (product.stock < item.quantity) {
-                Utils.showNotification(`${item.productName} 庫存不足`, 'error');
-                return;
-            }
-
-            DataStore.update(STORAGE_KEYS.PRODUCTS, item.productId, {
-                stock: product.stock - item.quantity
-            });
-
-            DataStore.add(STORAGE_KEYS.OUTBOUND, {
-                id: orderId + '_' + item.productId,
-                orderId: orderId,
-                productId: item.productId,
-                productName: item.productName,
-                customerId: this.selectedCustomer,
-                customerName: customer.name,
-                quantity: item.quantity,
-                price: item.price,
-                totalAmount: item.totalAmount,
-                date: new Date().toISOString(),
-                remarks: remarks
-            });
-        }
-
+        // 顯示成功並詢問是否列印
         Utils.showNotification('出貨成功！');
 
+        // 自動列印單據
+        if (confirm('出貨成功！是否要列印出貨單和寄件單？')) {
+            this.printDocuments(outboundRecord.id);
+        }
+
+        // 清空購物車
         this.cart = [];
         this.selectedCustomer = null;
+        document.getElementById('customerSelect').value = '';
+        document.getElementById('selectedCustomerInfo').innerHTML = '';
+
         this.render();
         Dashboard.updateStats();
+    }
+
+    static printDocuments(recordId) {
+        const records = DataStore.get(STORAGE_KEYS.OUTBOUND);
+        const record = records.find(r => r.id === recordId);
+        if (!record) return;
+
+        const settings = DataStore.get(STORAGE_KEYS.SETTINGS)[0] || SettingsModule.getDefaultSettings();
+
+        this.generateShippingDocument(record, settings);
+    }
+
+    static generateShippingDocument(record, settings) {
+        const printWindow = window.open('', '_blank');
+        const items = record.items || [{
+            productName: record.productName,
+            quantity: record.quantity,
+            price: record.price,
+            subtotal: record.totalAmount
+        }];
+
+        printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>出貨單 - ${record.orderNumber}</title><style>@media print{@page{margin:1cm}.no-print{display:none}.page-break{page-break-after:always}}body{font-family:'Microsoft JhengHei',Arial,sans-serif;margin:20px}.document{max-width:800px;margin:0 auto;padding:20px;border:2px solid #333}.header{text-align:center;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:20px}.header h1{margin:0;font-size:24px}.info-section{margin:15px 0}.info-row{display:flex;margin:5px 0}.info-label{font-weight:bold;width:100px}table{width:100%;border-collapse:collapse;margin:15px 0}th,td{border:1px solid #333;padding:8px;text-align:left}th{background:#f0f0f0}.total-row{font-weight:bold;font-size:18px}.footer{margin-top:30px;padding-top:10px;border-top:1px solid #333}.signature{display:flex;justify-content:space-around;margin-top:40px}.signature div{text-align:center}.print-btn{margin:20px auto;display:block;padding:10px 30px;font-size:16px;cursor:pointer}</style></head><body><div class="document"><div class="header"><h1>📦 出貨單 / 銷貨單</h1><p>DELIVERY NOTE</p></div><div class="info-section"><h3>賣方資訊：</h3><div class="info-row"><span class="info-label">公司名稱：</span>${settings.companyName}</div><div class="info-row"><span class="info-label">統一編號：</span>${settings.taxId || ''}</div><div class="info-row"><span class="info-label">電話：</span>${settings.phone || ''}</div><div class="info-row"><span class="info-label">地址：</span>${settings.address || ''}</div></div><div class="info-section"><h3>買方資訊：</h3><div class="info-row"><span class="info-label">客戶名稱：</span>${record.customerName}</div><div class="info-row"><span class="info-label">聯絡電話：</span>${record.customerPhone || ''}</div><div class="info-row"><span class="info-label">送貨地址：</span>${record.customerAddress || ''}</div></div><div class="info-section"><div class="info-row"><span class="info-label">單號：</span>${record.orderNumber || record.id.slice(-8)}</div><div class="info-row"><span class="info-label">日期：</span> ${new Date(record.date).toLocaleString('zh-TW')}</div></div><table><thead><tr><th style="width:50px">項次</th><th>品名</th><th style="width:80px">數量</th><th style="width:100px">單價</th><th style="width:120px">金額</th></tr></thead><tbody>${items.map((item, index) => `<tr><td style="text-align:center">${index + 1}</td><td>${item.productName}</td><td style="text-align:right">${item.quantity}</td><td style="text-align:right">$ ${item.price.toFixed(2)}</td><td style="text-align:right">$ ${item.subtotal.toFixed(2)}</td></tr>`).join('')}<tr class="total-row"><td colspan="4" style="text-align:right">總計：</td><td style="text-align:right">$ ${record.totalAmount.toFixed(2)}</td></tr></tbody></table><div class="signature"><div><p>出貨人：</p><div style="border-bottom:1px solid #000;width:150px;height:40px;margin:10px auto"></div></div><div><p>收貨人：</p><div style="border-bottom:1px solid #000;width:150px;height:40px;margin:10px auto"></div></div></div><div class="footer"><small>本單據一式兩聯，請收貨時確認無誤後簽收。</small></div></div><div class="page-break"></div><div class="document"><div class="header"><h1>📮 寄件單</h1><p>SHIPPING LABEL</p></div><div class="info-section"><h3>寄件人：</h3><div class="info-row"><span class="info-label">公司/姓名：</span>${settings.companyName}</div><div class="info-row"><span class="info-label">電話：</span>${settings.phone || ''}</div><div class="info-row"><span class="info-label">地址：</span>${settings.address || ''}</div></div><div class="info-section"><h3>收件人：</h3><div class="info-row"><span class="info-label">姓名/公司：</span>${record.customerName}</div><div class="info-row"><span class="info-label">電話：</span>${record.customerPhone || ''}</div><div class="info-row"><span class="info-label">地址：</span>${record.customerAddress || ''}</div></div><div class="info-section"><div class="info-row"><span class="info-label">託運單號：</span>${record.orderNumber || record.id.slice(-8)}</div><div class="info-row"><span class="info-label">日期：</span>${new Date(record.date).toLocaleDateString('zh-TW')}</div><div class="info-row"><span class="info-label">件數：</span>1 件 (${items.length} 品項)</div></div><div style="border:2px dashed #333;padding:20px;margin:20px 0;text-align:center"><div style="font-size:32px;font-weight:bold;font-family:monospace">${record.orderNumber || record.id.slice(-8)}</div><p>請掃描此單號</p></div><div class="footer"><div style="display:flex;justify-content:space-between;margin-top:20px"><div>□ 一般件　□ 快遞　□ 宅配　□ 掛號</div><div>□ 貨到付款　□ 已付款</div></div><p style="margin-top:20px"><small>請小心輕放　謝謝</small></p></div></div><button class="print-btn no-print" onclick="window.print()">🖨️ 列印</button></body></html>`);
     }
 }
 
@@ -875,9 +983,9 @@ class ReportsModule {
         const outbound = DataStore.get(STORAGE_KEYS.OUTBOUND);
         const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
 
-        const totalInbound = inbound.reduce((sum, r) => sum + r.totalAmount, 0);
-        const totalOutbound = outbound.reduce((sum, r) => sum + r.totalAmount, 0);
-        const totalStock = products.reduce((sum, p) => sum + (p.price * p.stock), 0);
+        const totalInbound = inbound.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+        const totalOutbound = outbound.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+        const totalStock = products.reduce((sum, p) => sum + ((p.price || 0) * (p.stock || 0)), 0);
         const profit = totalOutbound - totalInbound;
 
         document.querySelector('.reports-container').innerHTML = `
@@ -929,11 +1037,11 @@ class ReportsModule {
             hour: '2-digit',
             minute: '2-digit'
         })}</td>
-                                <td data-label="商品名稱">${Utils.escapeHtml(r.productName)}</td>
+                                <td data-label="商品名稱">${Utils.escapeHtml(r.productName || '未知商品')}</td>
                                 <td data-label="供應商">${Utils.escapeHtml(r.supplier || '-')}</td>
-                                <td data-label="數量">${r.quantity}</td>
-                                <td data-label="單價">$ ${r.price.toFixed(2)}</td>
-                                <td data-label="總金額">$ ${r.totalAmount.toFixed(2)}</td>
+                                <td data-label="數量">${r.quantity || 0}</td>
+                                <td data-label="單價">$ ${(r.price || 0).toFixed(2)}</td>
+                                <td data-label="總金額">$ ${(r.totalAmount || 0).toFixed(2)}</td>
                                 <td data-label="備註">${Utils.escapeHtml(r.remarks || '-')}</td>
                             </tr>
                         `).join('')}
@@ -963,23 +1071,44 @@ class ReportsModule {
                         </tr>
                     </thead>
                     <tbody>
-                        ${[...outbound].reverse().map(r => `
-                            <tr>
-                                <td data-label="日期">${new Date(r.date).toLocaleString('zh-TW', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit'
-        })}</td>
-                                <td data-label="商品名稱">${Utils.escapeHtml(r.productName)}</td>
-                                <td data-label="客戶">${Utils.escapeHtml(r.customerName)}</td>
-                                <td data-label="數量">${r.quantity}</td>
-                                <td data-label="單價">$ ${r.price.toFixed(2)}</td>
-                                <td data-label="總金額">$ ${r.totalAmount.toFixed(2)}</td>
-                                <td data-label="備註">${Utils.escapeHtml(r.remarks || '-')}</td>
-                            </tr>
-                        `).join('')}
+                        ${(() => {
+                    const flattenedOutbound = [];
+                    outbound.forEach(r => {
+                        if (r.items && Array.isArray(r.items)) {
+                            r.items.forEach(item => {
+                                flattenedOutbound.push({
+                                    date: r.date,
+                                    productName: item.productName,
+                                    customerName: r.customerName,
+                                    quantity: item.quantity,
+                                    price: item.price,
+                                    totalAmount: item.subtotal || item.totalAmount,
+                                    remarks: r.remarks
+                                });
+                            });
+                        } else {
+                            flattenedOutbound.push(r);
+                        }
+                    });
+
+                    return flattenedOutbound.reverse().map(r => `
+                                <tr>
+                                    <td data-label="日期">${new Date(r.date).toLocaleString('zh-TW', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    })}</td>
+                                    <td data-label="商品名稱">${Utils.escapeHtml(r.productName || '未知商品')}</td>
+                                    <td data-label="客戶">${Utils.escapeHtml(r.customerName || '未知客戶')}</td>
+                                    <td data-label="數量">${r.quantity || 0}</td>
+                                    <td data-label="單價">$ ${(r.price || 0).toFixed(2)}</td>
+                                    <td data-label="總金額">$ ${(r.totalAmount || 0).toFixed(2)}</td>
+                                    <td data-label="備註">${Utils.escapeHtml(r.remarks || '-')}</td>
+                                </tr>
+                            `).join('');
+                })()}
                     </tbody>
                     <tfoot>
                         <tr style="font-weight: bold; background: #f9fafb;">
@@ -993,7 +1122,6 @@ class ReportsModule {
         `;
     }
 }
-
 
 // ===== Settings Module =====
 class SettingsModule {
@@ -1187,7 +1315,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Navigation buttons
     document.querySelectorAll('[data-page]').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            Router.navigate(e.target.dataset.page);
+            const page = e.currentTarget.dataset.page;
+            Router.navigate(page);
         });
     });
 
