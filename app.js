@@ -75,11 +75,22 @@ const STORAGE_KEYS = {
 class DataStore {
     static get(key) {
         const data = localStorage.getItem(key);
-        return data ? JSON.parse(data) : [];
+        if (!data) return [];
+        try {
+            return JSON.parse(data);
+        } catch (e) {
+            console.error(`Error parsing data for key ${key}:`, e);
+            return [];
+        }
     }
 
     static set(key, data) {
-        localStorage.setItem(key, JSON.stringify(data));
+        try {
+            localStorage.setItem(key, JSON.stringify(data));
+        } catch (e) {
+            console.error(`Error saving data for key ${key}:`, e);
+            alert('儲存失敗，可能是儲存空間已滿');
+        }
     }
 
     static add(key, item) {
@@ -148,61 +159,70 @@ class Router {
     static currentPage = 'dashboard';
 
     static navigate(pageName) {
-        // Hide all pages
-        document.querySelectorAll('.page').forEach(page => {
-            page.style.display = 'none';
-        });
+        try {
+            // Hide all pages
+            document.querySelectorAll('.page').forEach(page => {
+                page.style.display = 'none';
+            });
 
-        // Show target page
-        const targetPage = document.getElementById(`${pageName}Page`);
-        if (targetPage) {
-            targetPage.style.display = 'block';
-            this.currentPage = pageName;
+            // Show target page
+            const targetPage = document.getElementById(`${pageName}Page`);
+            if (targetPage) {
+                targetPage.style.display = 'block';
+                this.currentPage = pageName;
 
-            // Update header title
-            const titles = {
-                'dashboard': '進銷存系統',
-                'products': '商品管理',
-                'customers': '客戶管理',
-                'inbound': '商品入庫',
-                'outbound': '商品出庫',
-                'reports': '報表查詢',
-                'settings': '系統設定'
-            };
-            document.getElementById('pageTitle').textContent = titles[pageName] || '進銷存系統';
+                // Update header title
+                const titles = {
+                    'dashboard': '進銷存系統',
+                    'products': '商品管理',
+                    'customers': '客戶管理',
+                    'inbound': '商品入庫',
+                    'outbound': '商品出庫',
+                    'reports': '報表查詢',
+                    'settings': '系統設定'
+                };
+                document.getElementById('pageTitle').textContent = titles[pageName] || '進銷存系統';
 
-            // Show/Hide back button
-            const backBtn = document.getElementById('backBtn');
-            if (pageName === 'dashboard') {
-                backBtn.style.display = 'none';
+                // Show/Hide back button
+                const backBtn = document.getElementById('backBtn');
+                if (pageName === 'dashboard') {
+                    backBtn.style.display = 'none';
+                } else {
+                    backBtn.style.display = 'inline-block';
+                }
+
+                // Render page content
+                switch (pageName) {
+                    case 'dashboard':
+                        Dashboard.render();
+                        break;
+                    case 'products':
+                        ProductsModule.render();
+                        break;
+                    case 'customers':
+                        CustomersModule.render();
+                        break;
+                    case 'inbound':
+                        InboundModule.render();
+                        break;
+                    case 'outbound':
+                        OutboundModule.render();
+                        break;
+                    case 'reports':
+                        ReportsModule.render();
+                        break;
+                    case 'settings':
+                        SettingsModule.render();
+                        break;
+                }
             } else {
-                backBtn.style.display = 'inline-block';
+                console.error(`Page not found: ${pageName}`);
+                Utils.showNotification('頁面載入失敗', 'error');
             }
-
-            // Render page content
-            switch (pageName) {
-                case 'dashboard':
-                    Dashboard.render();
-                    break;
-                case 'products':
-                    ProductsModule.render();
-                    break;
-                case 'customers':
-                    CustomersModule.render();
-                    break;
-                case 'inbound':
-                    InboundModule.render();
-                    break;
-                case 'outbound':
-                    OutboundModule.render();
-                    break;
-                case 'reports':
-                    ReportsModule.render();
-                    break;
-                case 'settings':
-                    SettingsModule.render();
-                    break;
-            }
+        } catch (error) {
+            console.error('Navigation error:', error);
+            Utils.showNotification('系統發生錯誤，請重新整理頁面', 'error');
+            // Fallback to dashboard if possible, or just stay safe
         }
     }
 }
@@ -251,7 +271,8 @@ class Dashboard {
 class ProductsModule {
     static render() {
         const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
-        const container = document.querySelector('#productsPage .data-table');
+        const container = document.getElementById('productsTable');
+        if (!container) return;
 
         container.innerHTML = `
             <h3>📦 商品列表</h3>
@@ -264,14 +285,17 @@ class ProductsModule {
         `;
 
         // Attach search listener
-        document.getElementById('productSearch').addEventListener('input', (e) => {
-            const term = e.target.value.toLowerCase();
-            const filtered = products.filter(p =>
-                p.name.toLowerCase().includes(term) ||
-                (p.code && p.code.toLowerCase().includes(term))
-            );
-            document.getElementById('productsTableContainer').innerHTML = this.renderTable(filtered);
-        });
+        const searchInput = document.getElementById('productSearch');
+        if (searchInput) {
+            searchInput.addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase();
+                const filtered = products.filter(p =>
+                    p.name.toLowerCase().includes(term) ||
+                    (p.code && p.code.toLowerCase().includes(term))
+                );
+                document.getElementById('productsTableContainer').innerHTML = this.renderTable(filtered);
+            });
+        }
     }
 
     static renderTable(products) {
@@ -395,8 +419,10 @@ class ProductsModule {
 class CustomersModule {
     static render() {
         const customers = DataStore.get(STORAGE_KEYS.CUSTOMERS);
+        const container = document.getElementById('customersTable');
+        if (!container) return;
 
-        document.querySelector('#customersPage .data-table').innerHTML = `
+        container.innerHTML = `
             <h3>👥 客戶列表</h3>
             ${customers.length === 0 ? '<div class="empty-state"><p>尚未新增任何客戶</p></div>' : `
                 <table class="table">
@@ -988,7 +1014,10 @@ class ReportsModule {
         const totalStock = products.reduce((sum, p) => sum + ((p.price || 0) * (p.stock || 0)), 0);
         const profit = totalOutbound - totalInbound;
 
-        document.querySelector('.reports-container').innerHTML = `
+        const container = document.getElementById('reportsContent');
+        if (!container) return;
+
+        container.innerHTML = `
             <h3>📊 財務統計</h3>
             <div class="stats-container">
                 <div class="stat-card">
@@ -1127,8 +1156,10 @@ class ReportsModule {
 class SettingsModule {
     static render() {
         const settings = DataStore.get(STORAGE_KEYS.SETTINGS)[0] || this.getDefaultSettings();
+        const container = document.getElementById('settingsContent');
+        if (!container) return;
 
-        document.querySelector('.settings-container').innerHTML = `
+        container.innerHTML = `
             <div class="form-container">
                 <h3>📋 公司資訊設定</h3>
                 <form id="companyInfoForm">
