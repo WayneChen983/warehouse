@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>進銷存</title>
+    <meta name="description" content="進銷存管理系統">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <!-- html5-qrcode with 1D barcode support -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" type="text/javascript"></script>
+</head>
+
+<body>
+    <div class="app">
+        <!-- Header -->
+        <header class="app-header">
+            <button class="back-btn" id="backBtn" style="display: none;">
+                <span>← 返回</span>
+            </button>
+            <h1 class="app-title" id="pageTitle">進銷存</h1>
+        </header>
+
+        <!-- Main Container -->
+        <main class="main-container">
+            <!-- Dashboard Page -->
+            <div class="page active" id="dashboardPage">
+                <!-- Statistics Cards -->
+                <div class="stats-container">
+                    <div class="stat-card stat-inbound">
+                        <div class="stat-label">今日入庫</div>
+                        <div class="stat-sub">今日入庫總金額</div>
+                        <div class="stat-value" id="todayInbound">$ 0.0</div>
+                    </div>
+                    <div class="stat-card stat-outbound">
+                        <div class="stat-label">今日出庫</div>
+                        <div class="stat-sub">今日出庫總金額</div>
+                        <div class="stat-value" id="todayOutbound">$ 0.0</div>
+                    </div>
+                </div>
+
+                <!-- Function Menu -->
+                <div class="function-menu">
+                    <button class="function-card" data-page="customers">
+                        <div class="function-icon">👤</div>
+                        <div class="function-name">客戶管理</div>
+                        <div class="function-desc">管理客戶資料</div>
+                    </button>
+                    <button class="function-card" data-page="products">
+                        <div class="function-icon">📦</div>
+                        <div class="function-name">商品庫存管理</div>
+                        <div class="function-desc">管理商品資料</div>
+                    </button>
+                    <button class="function-card" data-page="outbound">
+                        <div class="function-icon">📤</div>
+                        <div class="function-name">商品出庫</div>
+                        <div class="function-desc">商品販出庫</div>
+                    </button>
+                    <button class="function-card" data-page="inbound">
+                        <div class="function-icon">📥</div>
+                        <div class="function-name">商品入庫</div>
+                        <div class="function-desc">商品販入庫</div>
+                    </button>
+                    <button class="function-card" data-page="reports">
+                        <div class="function-icon">📈</div>
+                        <div class="function-name">報表</div>
+                        <div class="function-desc">歷史進銷存資訊</div>
+                    </button>
+                    <button class="function-card" data-page="settings">
+                        <div class="function-icon">⚙️</div>
+                        <div class="function-name">設定</div>
+                        <div class="function-desc">系統設定</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Customers Page -->
+            <div class="page" id="customersPage">
+                <div class="page-header">
+                    <button class="btn btn-primary" id="addCustomerBtn">➕ 新增客戶</button>
+                </div>
+                <div class="data-table" id="customersTable"></div>
+            </div>
+
+            <!-- Products Page -->
+            <div class="page" id="productsPage">
+                <div class="page-header">
+                    <button class="btn btn-primary" id="addProductBtn">➕ 新增商品</button>
+                </div>
+                <div class="data-table" id="productsTable"></div>
+            </div>
+
+            <!-- Inbound Page -->
+            <div class="page" id="inboundPage">
+                <div class="form-container" id="inboundForm"></div>
+                <div class="data-table" id="inboundHistory"></div>
+            </div>
+
+            <!-- Outbound Page -->
+            <div class="page" id="outboundPage">
+                <div class="form-container" id="outboundForm"></div>
+                <div class="data-table" id="outboundHistory"></div>
+            </div>
+
+            <!-- Reports Page -->
+            <div class="page" id="reportsPage">
+                <div class="reports-container" id="reportsContent"></div>
+            </div>
+
+            <!-- Settings Page -->
+            <div class="page" id="settingsPage">
+                <div class="settings-container" id="settingsContent"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal Container -->
+    <div class="modal" id="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalTitle"></h3>
+                <button class="modal-close" id="modalClose">✕</button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <script src="app.js?v=5"></script>
+</body>
+
+</html>

@@ -1,0 +1,917 @@
+// ===== 資料儲存 =====
+const STORAGE_KEYS = {
+    PRODUCTS: 'inventory_products',
+    CUSTOMERS: 'inventory_customers',
+    INBOUND: 'inventory_inbound',
+    OUTBOUND: 'inventory_outbound',
+    SETTINGS: 'inventory_settings'
+};
+
+// ===== 資料模型 =====
+class DataStore {
+    static get(key) {
+        const data = localStorage.getItem(key);
+        return data ? JSON.parse(data) : [];
+    }
+
+    static set(key, data) {
+        localStorage.setItem(key, JSON.stringify(data));
+    }
+
+    static add(key, item) {
+        const data = this.get(key);
+        data.push(item);
+        this.set(key, data);
+        return item;
+    }
+
+    static update(key, id, updates) {
+        const data = this.get(key);
+        const index = data.findIndex(item => item.id === id);
+        if (index !== -1) {
+            data[index] = { ...data[index], ...updates };
+            this.set(key, data);
+            return data[index];
+        }
+        return null;
+    }
+
+    static delete(key, id) {
+        let data = this.get(key);
+        data = data.filter(item => item.id !== id);
+        this.set(key, data);
+    }
+}
+
+// ===== 路由系統 =====
+class Router {
+    static currentPage = 'dashboard';
+
+    static navigate(pageName) {
+        // 隱藏所有頁面
+        document.querySelectorAll('.page').forEach(page => {
+            page.classList.remove('active');
+        });
+
+        // 顯示目標頁面
+        const targetPage = document.getElementById(`${pageName}Page`);
+        if (targetPage) {
+            targetPage.classList.add('active');
+            this.currentPage = pageName;
+
+            // 更新標題和返回按鈕
+            const backBtn = document.getElementById('backBtn');
+            const pageTitle = document.getElementById('pageTitle');
+
+            if (pageName === 'dashboard') {
+                backBtn.style.display = 'none';
+                pageTitle.textContent = '進銷存';
+            } else {
+                backBtn.style.display = 'block';
+                pageTitle.textContent = this.getPageTitle(pageName);
+            }
+
+            // 渲染頁面內容
+            this.renderPage(pageName);
+        }
+    }
+
+    static getPageTitle(pageName) {
+        const titles = {
+            customers: '客戶管理',
+            products: '商品庫存管理',
+            inbound: '商品入庫',
+            outbound: '商品出庫',
+            reports: '報表',
+            settings: '設定'
+        };
+        return titles[pageName] || '';
+    }
+
+    static renderPage(pageName) {
+        switch (pageName) {
+            case 'dashboard':
+                Dashboard.render();
+                break;
+            case 'customers':
+                CustomersModule.render();
+                break;
+            case 'products':
+                ProductsModule.render();
+                break;
+            case 'inbound':
+                InboundModule.render();
+                break;
+            case 'outbound':
+                OutboundModule.render();
+                break;
+            case 'reports':
+                ReportsModule.render();
+                break;
+            case 'settings':
+                SettingsModule.render();
+                break;
+        }
+    }
+}
+
+// ===== 儀表板模組 =====
+class Dashboard {
+    static render() {
+        this.updateStats();
+    }
+
+    static updateStats() {
+        const today = new Date().toISOString().split('T')[0];
+        const inboundRecords = DataStore.get(STORAGE_KEYS.INBOUND);
+        const outboundRecords = DataStore.get(STORAGE_KEYS.OUTBOUND);
+
+        const todayInbound = inboundRecords
+            .filter(r => r.date.startsWith(today))
+            .reduce((sum, r) => sum + r.totalAmount, 0);
+
+        const todayOutbound = outboundRecords
+            .filter(r => r.date.startsWith(today))
+            .reduce((sum, r) => sum + r.totalAmount, 0);
+
+        document.getElementById('todayInbound').textContent = `$ ${todayInbound.toFixed(1)}`;
+        document.getElementById('todayOutbound').textContent = `$ ${todayOutbound.toFixed(1)}`;
+    }
+}
+
+// ===== 客戶管理模組 =====
+class CustomersModule {
+    static render() {
+        const customers = DataStore.get(STORAGE_KEYS.CUSTOMERS);
+        const container = document.getElementById('customersTable');
+
+        if (customers.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon">👤</div>
+                    <p>尚未新增任何客戶</p>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = `
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>客戶名稱</th>
+                        <th>聯絡電話</th>
+                        <th>地址</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${customers.map(customer => `
+                        <tr>
+                            <td>${Utils.escapeHtml(customer.name)}</td>
+                            <td>${Utils.escapeHtml(customer.phone)}</td>
+                            <td>${Utils.escapeHtml(customer.address)}</td>
+                            <td>
+                                <button class="btn btn-secondary" onclick="CustomersModule.edit('${customer.id}')">編輯</button>
+                                <button class="btn btn-danger" onclick="CustomersModule.delete('${customer.id}')">刪除</button>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    }
+
+    static showAddForm() {
+        Modal.show('新增客戶', `
+            <form id="customerForm">
+                <div class="form-group">
+                    <label class="form-label">客戶名稱 *</label>
+                    <input type="text" class="form-input" name="name" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">聯絡電話 *</label>
+                    <input type="tel" class="form-input" name="phone" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">地址</label>
+                    <input type="text" class="form-input" name="address">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">備註</label>
+                    <textarea class="form-textarea" name="remarks"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">新增</button>
+            </form>
+        `);
+
+        document.getElementById('customerForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const customer = {
+                id: Date.now().toString(),
+                name: formData.get('name'),
+                phone: formData.get('phone'),
+                address: formData.get('address') || '',
+                remarks: formData.get('remarks') || '',
+                createdAt: new Date().toISOString()
+            };
+            DataStore.add(STORAGE_KEYS.CUSTOMERS, customer);
+            Modal.hide();
+            this.render();
+            Utils.showNotification('客戶新增成功！');
+        });
+    }
+
+    static edit(id) {
+        const customer = DataStore.get(STORAGE_KEYS.CUSTOMERS).find(c => c.id === id);
+        if (!customer) return;
+
+        Modal.show('編輯客戶', `
+            <form id="customerForm">
+                <div class="form-group">
+                    <label class="form-label">客戶名稱 *</label>
+                    <input type="text" class="form-input" name="name" value="${Utils.escapeHtml(customer.name)}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">聯絡電話 *</label>
+                    <input type="tel" class="form-input" name="phone" value="${Utils.escapeHtml(customer.phone)}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">地址</label>
+                    <input type="text" class="form-input" name="address" value="${Utils.escapeHtml(customer.address)}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">備註</label>
+                    <textarea class="form-textarea" name="remarks">${Utils.escapeHtml(customer.remarks)}</textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">更新</button>
+            </form>
+        `);
+
+        document.getElementById('customerForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            DataStore.update(STORAGE_KEYS.CUSTOMERS, id, {
+                name: formData.get('name'),
+                phone: formData.get('phone'),
+                address: formData.get('address') || '',
+                remarks: formData.get('remarks') || ''
+            });
+            Modal.hide();
+            this.render();
+            Utils.showNotification('客戶更新成功！');
+        });
+    }
+
+    static delete(id) {
+        if (confirm('確定要刪除此客戶嗎？')) {
+            DataStore.delete(STORAGE_KEYS.CUSTOMERS, id);
+            this.render();
+            Utils.showNotification('客戶已刪除');
+        }
+    }
+}
+
+// ===== 商品管理模組 =====
+class ProductsModule {
+    static render() {
+        const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+        const container = document.getElementById('productsTable');
+
+        if (products.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon">📦</div>
+                    <p>尚未新增任何商品</p>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = `
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>商品名稱</th>
+                        <th>商品編號</th>
+                        <th>單價</th>
+                        <th>庫存</th>
+                        <th>總值</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${products.map(product => `
+                        <tr>
+                            <td>${Utils.escapeHtml(product.name)}</td>
+                            <td>${Utils.escapeHtml(product.code)}</td>
+                            <td>$ ${product.price.toFixed(2)}</td>
+                            <td>${product.stock}</td>
+                            <td>$ ${(product.price * product.stock).toFixed(2)}</td>
+                            <td>
+                                <button class="btn btn-secondary" onclick="ProductsModule.edit('${product.id}')">編輯</button>
+                                <button class="btn btn-danger" onclick="ProductsModule.delete('${product.id}')">刪除</button>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    }
+
+    static showAddForm() {
+        Modal.show('新增商品', `
+            <form id="productForm">
+                <div class="form-group">
+                    <label class="form-label">商品名稱 *</label>
+                    <input type="text" class="form-input" name="name" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">商品編號 *</label>
+                    <input type="text" class="form-input" name="code" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">單價 *</label>
+                    <input type="number" class="form-input" name="price" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">初始庫存 *</label>
+                    <input type="number" class="form-input" name="stock" min="0" value="0" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">備註</label>
+                    <textarea class="form-textarea" name="remarks"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">新增</button>
+            </form>
+        `);
+
+        document.getElementById('productForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const product = {
+                id: Date.now().toString(),
+                name: formData.get('name'),
+                code: formData.get('code'),
+                price: parseFloat(formData.get('price')),
+                stock: parseInt(formData.get('stock')),
+                remarks: formData.get('remarks') || '',
+                createdAt: new Date().toISOString()
+            };
+            DataStore.add(STORAGE_KEYS.PRODUCTS, product);
+            Modal.hide();
+            this.render();
+            Utils.showNotification('商品新增成功！');
+        });
+    }
+
+    static edit(id) {
+        const product = DataStore.get(STORAGE_KEYS.PRODUCTS).find(p => p.id === id);
+        if (!product) return;
+
+        Modal.show('編輯商品', `
+            <form id="productForm">
+                <div class="form-group">
+                    <label class="form-label">商品名稱 *</label>
+                    <input type="text" class="form-input" name="name" value="${Utils.escapeHtml(product.name)}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">商品編號 *</label>
+                    <input type="text" class="form-input" name="code" value="${Utils.escapeHtml(product.code)}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">單價 *</label>
+                    <input type="number" class="form-input" name="price" step="0.01" value="${product.price}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">備註</label>
+                    <textarea class="form-textarea" name="remarks">${Utils.escapeHtml(product.remarks)}</textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">更新</button>
+            </form>
+        `);
+
+        document.getElementById('productForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            DataStore.update(STORAGE_KEYS.PRODUCTS, id, {
+                name: formData.get('name'),
+                code: formData.get('code'),
+                price: parseFloat(formData.get('price')),
+                remarks: formData.get('remarks') || ''
+            });
+            Modal.hide();
+            this.render();
+            Utils.showNotification('商品更新成功！');
+        });
+    }
+
+    static delete(id) {
+        if (confirm('確定要刪除此商品嗎？')) {
+            DataStore.delete(STORAGE_KEYS.PRODUCTS, id);
+            this.render();
+            Utils.showNotification('商品已刪除');
+        }
+    }
+}
+
+// ===== 入庫模組 =====
+class InboundModule {
+    static render() {
+        const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+        const records = DataStore.get(STORAGE_KEYS.INBOUND);
+
+        document.getElementById('inboundForm').innerHTML = `
+            <h3>商品入庫</h3>
+            <form id="addInboundForm">
+                <div class="form-group">
+                    <label class="form-label">選擇商品 *</label>
+                    <select class="form-select" name="productId" required>
+                        <option value="">請選擇商品</option>
+                        ${products.map(p => `<option value="${p.id}">${p.name} (${p.code})</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">入庫數量 *</label>
+                    <input type="number" class="form-input" name="quantity" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">入庫單價 *</label>
+                    <input type="number" class="form-input" name="price" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">供應商</label>
+                    <input type="text" class="form-input" name="supplier">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">備註</label>
+                    <textarea class="form-textarea" name="remarks"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">確認入庫</button>
+            </form>
+        `;
+
+        document.getElementById('inboundHistory').innerHTML = `
+            <h3>入庫歷史</h3>
+            ${records.length === 0 ? '<div class="empty-state"><p>尚無入庫記錄</p></div>' : `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>商品</th>
+                            <th>數量</th>
+                            <th>單價</th>
+                            <th>總金額</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${[...records].reverse().map(r => `
+                            <tr>
+                                <td>${new Date(r.date).toLocaleString('zh-TW')}</td>
+                                <td>${Utils.escapeHtml(r.productName)}</td>
+                                <td>${r.quantity}</td>
+                                <td>$ ${r.price.toFixed(2)}</td>
+                                <td>$ ${r.totalAmount.toFixed(2)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `}
+        `;
+
+        document.getElementById('addInboundForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const productId = formData.get('productId');
+            const quantity = parseInt(formData.get('quantity'));
+            const price = parseFloat(formData.get('price'));
+
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            // 更新庫存
+            DataStore.update(STORAGE_KEYS.PRODUCTS, productId, {
+                stock: product.stock + quantity
+            });
+
+            // 新增入庫記錄
+            DataStore.add(STORAGE_KEYS.INBOUND, {
+                id: Date.now().toString(),
+                productId,
+                productName: product.name,
+                quantity,
+                price,
+                totalAmount: quantity * price,
+                supplier: formData.get('supplier') || '',
+                date: new Date().toISOString(),
+                remarks: formData.get('remarks') || ''
+            });
+
+            Utils.showNotification('入庫成功！');
+            this.render();
+            Dashboard.updateStats();
+        });
+    }
+}
+
+// ===== 出庫模組 =====
+class OutboundModule {
+    static render() {
+        const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+        const customers = DataStore.get(STORAGE_KEYS.CUSTOMERS);
+        const records = DataStore.get(STORAGE_KEYS.OUTBOUND);
+
+        document.getElementById('outboundForm').innerHTML = `
+            <h3>商品出庫</h3>
+            <form id="addOutboundForm">
+                <div class="form-group">
+                    <label class="form-label">選擇商品 *</label>
+                    <select class="form-select" name="productId" id="productSelect" required>
+                        <option value="">請選擇商品</option>
+                        ${products.map(p => `<option value="${p.id}" data-price="${p.price}" data-stock="${p.stock}">${p.name} (庫存: ${p.stock})</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">選擇客戶 *</label>
+                    <select class="form-select" name="customerId" required>
+                        <option value="">請選擇客戶</option>
+                        ${customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">出庫數量 *</label>
+                    <input type="number" class="form-input" name="quantity" id="quantityInput" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">出庫單價 *</label>
+                    <input type="number" class="form-input" name="price" id="priceInput" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">總金額</label>
+                    <input type="number" class="form-input" name="totalAmount" id="totalAmount" step="0.01" min="0">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">備註</label>
+                    <textarea class="form-textarea" name="remarks"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">確認出庫</button>
+            </form>
+        `;
+
+        document.getElementById('outboundHistory').innerHTML = `
+            <h3>出庫歷史</h3>
+            ${records.length === 0 ? '<div class="empty-state"><p>尚無出庫記錄</p></div>' : `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>商品</th>
+                            <th>客戶</th>
+                            <th>數量</th>
+                            <th>單價</th>
+                            <th>總金額</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${[...records].reverse().map(r => `
+                            <tr>
+                                <td>${new Date(r.date).toLocaleString('zh-TW')}</td>
+                                <td>${Utils.escapeHtml(r.productName)}</td>
+                                <td>${Utils.escapeHtml(r.customerName)}</td>
+                                <td>${r.quantity}</td>
+                                <td>$ ${r.price.toFixed(2)}</td>
+                                <td>$ ${r.totalAmount.toFixed(2)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `}
+        `;
+
+        // 自動填入價格
+        document.getElementById('productSelect').addEventListener('change', (e) => {
+            const option = e.target.selectedOptions[0];
+            if (option && option.dataset.price) {
+                document.getElementById('priceInput').value = option.dataset.price;
+            }
+        });
+
+        // 計算總金額
+        const updateTotal = () => {
+            const quantity = parseFloat(document.getElementById('quantityInput').value) || 0;
+            const price = parseFloat(document.getElementById('priceInput').value) || 0;
+            document.getElementById('totalAmount').value = (quantity * price).toFixed(2);
+        };
+        document.getElementById('quantityInput').addEventListener('input', updateTotal);
+        document.getElementById('priceInput').addEventListener('input', updateTotal);
+
+        document.getElementById('addOutboundForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const productId = formData.get('productId');
+            const customerId = formData.get('customerId');
+            const quantity = parseInt(formData.get('quantity'));
+            const price = parseFloat(formData.get('price'));
+            const totalAmount = parseFloat(formData.get('totalAmount'));
+
+            const product = products.find(p => p.id === productId);
+            const customer = customers.find(c => c.id === customerId);
+
+            if (!product || !customer) return;
+
+            // 檢查庫存
+            if (product.stock < quantity) {
+                alert('庫存不足！');
+                return;
+            }
+
+            // 更新庫存
+            DataStore.update(STORAGE_KEYS.PRODUCTS, productId, {
+                stock: product.stock - quantity
+            });
+
+            // 新增出庫記錄
+            DataStore.add(STORAGE_KEYS.OUTBOUND, {
+                id: Date.now().toString(),
+                productId,
+                productName: product.name,
+                customerId,
+                customerName: customer.name,
+                quantity,
+                price,
+                totalAmount: totalAmount,
+                date: new Date().toISOString(),
+                remarks: formData.get('remarks') || ''
+            });
+
+            Utils.showNotification('出庫成功！');
+            this.render();
+            Dashboard.updateStats();
+        });
+    }
+}
+
+// ===== 報表模組 =====
+class ReportsModule {
+    static render() {
+        const inbound = DataStore.get(STORAGE_KEYS.INBOUND);
+        const outbound = DataStore.get(STORAGE_KEYS.OUTBOUND);
+        const products = DataStore.get(STORAGE_KEYS.PRODUCTS);
+
+        const totalInbound = inbound.reduce((sum, r) => sum + r.totalAmount, 0);
+        const totalOutbound = outbound.reduce((sum, r) => sum + r.totalAmount, 0);
+        const totalStock = products.reduce((sum, p) => sum + (p.price * p.stock), 0);
+
+        document.querySelector('.reports-container').innerHTML = `
+            <div class="stats-container">
+                <div class="stat-card">
+                    <div class="stat-label">總入庫金額</div>
+                    <div class="stat-value">$ ${totalInbound.toFixed(2)}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">總出庫金額</div>
+                    <div class="stat-value">$ ${totalOutbound.toFixed(2)}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">當前庫存總值</div>
+                    <div class="stat-value">$ ${totalStock.toFixed(2)}</div>
+                </div>
+            </div>
+        `;
+    }
+}
+
+// ===== 設定模組 =====
+class SettingsModule {
+    static render() {
+        const settings = DataStore.get(STORAGE_KEYS.SETTINGS)[0] || this.getDefaultSettings();
+
+        document.querySelector('.settings-container').innerHTML = `
+            <!-- 公司資訊設定 -->
+            <div class="form-container">
+                <h3>📋 公司資訊設定</h3>
+                <form id="companyInfoForm">
+                    <div class="form-group">
+                        <label class="form-label">公司名稱 *</label>
+                        <input type="text" class="form-input" name="companyName" value="${Utils.escapeHtml(settings.companyName)}" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">統一編號</label>
+                        <input type="text" class="form-input" name="taxId" value="${Utils.escapeHtml(settings.taxId)}" maxlength="8" pattern="[0-9]{8}">
+                        <small style="color: var(--text-tertiary);">請輸入8位數字</small>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">負責人</label>
+                        <input type="text" class="form-input" name="owner" value="${Utils.escapeHtml(settings.owner)}">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">聯絡電話</label>
+                        <input type="tel" class="form-input" name="phone" value="${Utils.escapeHtml(settings.phone)}">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">傳真</label>
+                        <input type="tel" class="form-input" name="fax" value="${Utils.escapeHtml(settings.fax)}">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-input" name="email" value="${Utils.escapeHtml(settings.email)}">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">公司地址</label>
+                        <input type="text" class="form-input" name="address" value="${Utils.escapeHtml(settings.address)}">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">網址</label>
+                        <input type="url" class="form-input" name="website" value="${Utils.escapeHtml(settings.website)}" placeholder="https://">
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary">💾 儲存公司資訊</button>
+                </form>
+            </div>
+
+            <!-- 系統設定 -->
+            <div class="form-container" style="margin-top: var(--spacing-lg);">
+                <h3>⚙️ 系統設定</h3>
+                <form id="systemSettingsForm">
+                    <div class="form-group">
+                        <label class="form-label">低庫存預警值</label>
+                        <input type="number" class="form-input" name="lowStockAlert" value="${settings.lowStockAlert}" min="0">
+                        <small style="color: var(--text-tertiary);">當商品庫存低於此數量時顯示警告</small>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">貨幣符號</label>
+                        <input type="text" class="form-input" name="currency" value="${Utils.escapeHtml(settings.currency)}" maxlength="5">
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary">💾 儲存系統設定</button>
+                </form>
+            </div>
+
+            <!-- 資料管理 -->
+            <div class="form-container" style="margin-top: var(--spacing-lg);">
+                <h3>💾 資料管理</h3>
+                <div style="display: flex; gap: var(--spacing-sm); flex-wrap: wrap;">
+                    <button class="btn btn-primary" onclick="SettingsModule.exportData()">📤 匯出所有資料</button>
+                    <button class="btn btn-danger" onclick="SettingsModule.clearAll()">🗑️ 清空所有資料</button>
+                </div>
+            </div>
+        `;
+
+        // 綁定公司資訊表單
+        document.getElementById('companyInfoForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.saveCompanyInfo(new FormData(e.target));
+        });
+
+        // 綁定系統設定表單
+        document.getElementById('systemSettingsForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.saveSystemSettings(new FormData(e.target));
+        });
+    }
+
+    static getDefaultSettings() {
+        return {
+            companyName: '我的公司',
+            taxId: '',
+            owner: '',
+            phone: '',
+            fax: '',
+            email: '',
+            address: '',
+            website: '',
+            lowStockAlert: 10,
+            currency: '$'
+        };
+    }
+
+    static saveCompanyInfo(formData) {
+        const settings = DataStore.get(STORAGE_KEYS.SETTINGS)[0] || this.getDefaultSettings();
+
+        const updatedSettings = {
+            ...settings,
+            companyName: formData.get('companyName'),
+            taxId: formData.get('taxId') || '',
+            owner: formData.get('owner') || '',
+            phone: formData.get('phone') || '',
+            fax: formData.get('fax') || '',
+            email: formData.get('email') || '',
+            address: formData.get('address') || '',
+            website: formData.get('website') || ''
+        };
+
+        DataStore.set(STORAGE_KEYS.SETTINGS, [updatedSettings]);
+        Utils.showNotification('公司資訊已儲存！');
+        this.render();
+    }
+
+    static saveSystemSettings(formData) {
+        const settings = DataStore.get(STORAGE_KEYS.SETTINGS)[0] || this.getDefaultSettings();
+
+        const updatedSettings = {
+            ...settings,
+            lowStockAlert: parseInt(formData.get('lowStockAlert')) || 10,
+            currency: formData.get('currency') || '$'
+        };
+
+        DataStore.set(STORAGE_KEYS.SETTINGS, [updatedSettings]);
+        Utils.showNotification('系統設定已儲存！');
+        this.render();
+    }
+
+    static exportData() {
+        const data = {
+            products: DataStore.get(STORAGE_KEYS.PRODUCTS),
+            customers: DataStore.get(STORAGE_KEYS.CUSTOMERS),
+            inbound: DataStore.get(STORAGE_KEYS.INBOUND),
+            outbound: DataStore.get(STORAGE_KEYS.OUTBOUND),
+            settings: DataStore.get(STORAGE_KEYS.SETTINGS)
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `inventory_data_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        Utils.showNotification('資料匯出成功！');
+    }
+
+    static clearAll() {
+        if (confirm('確定要清空所有資料嗎？此操作無法復原！')) {
+            Object.values(STORAGE_KEYS).forEach(key => {
+                localStorage.removeItem(key);
+            });
+            Router.navigate('dashboard');
+            Utils.showNotification('所有資料已清空');
+        }
+    }
+}
+
+// ===== Modal =====
+class Modal {
+    static show(title, content) {
+        document.getElementById('modalTitle').textContent = title;
+        document.getElementById('modalBody').innerHTML = content;
+        document.getElementById('modal').classList.add('active');
+    }
+
+    static hide() {
+        document.getElementById('modal').classList.remove('active');
+    }
+}
+
+// ===== 工具函數 =====
+class Utils {
+    static escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    static showNotification(message) {
+        // 簡單的通知，可以後續改用 toast
+        alert(message);
+    }
+}
+
+// ===== 初始化 =====
+document.addEventListener('DOMContentLoaded', () => {
+    // 功能卡片點擊事件
+    document.querySelectorAll('.function-card').forEach(card => {
+        card.addEventListener('click', () => {
+            const page = card.dataset.page;
+            Router.navigate(page);
+        });
+    });
+
+    // 返回按鈕
+    document.getElementById('backBtn').addEventListener('click', () => {
+        Router.navigate('dashboard');
+    });
+
+    // Modal 關閉
+    document.getElementById('modalClose').addEventListener('click', () => {
+        Modal.hide();
+    });
+
+    // 新增按鈕
+    document.getElementById('addCustomerBtn').addEventListener('click', () => {
+        CustomersModule.showAddForm();
+    });
+
+    document.getElementById('addProductBtn').addEventListener('click', () => {
+        ProductsModule.showAddForm();
+    });
+
+    // 初始化儀表板
+    Dashboard.render();
+});

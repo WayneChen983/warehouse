@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>條碼掃描測試</title>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+
+        #reader {
+            width: 100%;
+            border: 1px solid #ccc;
+            margin: 20px 0;
+        }
+
+        .result {
+            padding: 10px;
+            background: #f0f0f0;
+            margin: 10px 0;
+        }
+
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>🔍 條碼掃描器測試頁面</h1>
+
+    <div>
+        <button onclick="testLibraryLoaded()">1. 測試庫是否載入</button>
+        <button onclick="startScanner()">2. 啟動掃描器</button>
+        <button onclick="stopScanner()">3. 停止掃描器</button>
+    </div>
+
+    <div id="reader"></div>
+
+    <div class="result">
+        <h3>測試結果:</h3>
+        <pre id="result"></pre>
+    </div>
+
+    <div class="result">
+        <h3>掃描結果:</h3>
+        <pre id="scanResult"></pre>
+    </div>
+
+    <script>
+        let html5QrcodeScanner = null;
+
+        function log(message) {
+            document.getElementById('result').textContent += message + '\n';
+            console.log(message);
+        }
+
+        function testLibraryLoaded() {
+            document.getElementById('result').textContent = '';
+            log('=== 測試庫載入 ===');
+            log('typeof Html5QrcodeScanner: ' + typeof Html5QrcodeScanner);
+            log('typeof Html5Qrcode: ' + typeof Html5Qrcode);
+
+            if (typeof Html5QrcodeScanner === 'function') {
+                log('✅ Html5QrcodeScanner 已正確載入');
+            } else {
+                log('❌ Html5QrcodeScanner 未載入');
+            }
+        }
+
+        function startScanner() {
+            log('\n=== 啟動掃描器 ===');
+
+            try {
+                // 方法1: 使用 Html5QrcodeScanner (推薦給用戶的方式)
+                html5QrcodeScanner = new Html5QrcodeScanner(
+                    "reader",
+                    {
+                        fps: 10,
+                        qrbox: { width: 300, height: 200 }
+                    },
+                    /* verbose= */ false
+                );
+
+                html5QrcodeScanner.render(
+                    (decodedText, decodedResult) => {
+                        document.getElementById('scanResult').textContent =
+                            '掃描成功！\n' +
+                            '內容: ' + decodedText + '\n' +
+                            '格式: ' + decodedResult.result.format.formatName;
+                        log('✅ 掃描成功: ' + decodedText);
+                    },
+                    (errorMessage) => {
+                        // 掃描錯誤（持續掃描時很正常）
+                    }
+                );
+
+                log('✅ 掃描器已啟動');
+            } catch (error) {
+                log('❌ 錯誤: ' + error.message);
+                console.error(error);
+            }
+        }
+
+        function stopScanner() {
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.clear();
+                document.getElementById('reader').innerHTML = '';
+                log('✅ 掃描器已停止');
+            }
+        }
+    </script>
+</body>
+
+</html>
